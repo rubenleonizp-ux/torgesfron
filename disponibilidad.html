@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KmqLLXqsCYrq8E/b+itE9P+dJtqJ89rOVBswMJxYbp8='; style-src 'sha256-JZbZMqXN1JtyvkNaPpjobVrckusNyCVPnPzPblVF6mE='; connect-src https://docs.google.com https://*.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kFH7j6UKdJKQOgwbcmYcQVbng2zKM+zAe6HZB8nl6xU='; style-src 'sha256-JZbZMqXN1JtyvkNaPpjobVrckusNyCVPnPzPblVF6mE='; connect-src https://docs.google.com https://*.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Disponibilidad de la liga de frontón</title>
@@ -147,7 +147,7 @@ let telefono = '';
 let jugadores = null;
 let jugadorSel = null;
 let errorJugadores = '';
-let archivoDispo = '', estadoDispo = '', original = {}, seqCarga = 0;   // disponibilidad ya guardada del jugador elegido
+let archivoDispo = '', estadoDispo = '', original = {}, seqCarga = 0, cargaOk = false;   // disponibilidad ya guardada del jugador elegido
 
 function parseCSV(t) {
   const filas = []; let r = [], c = '', q = false;
@@ -276,7 +276,7 @@ const aYmd = v => { const s = String(v || '').trim(); let m;
 const aHora = v => { const m = String(v || '').trim().match(/^(\d{1,2}):(\d{2})/); return m ? pad(m[1]) + ':' + m[2] : ''; };
 async function cargarDisponibilidad(j) {
   const mi = ++seqCarga;
-  semanas.forEach(w => w.sel.clear()); original = {};
+  semanas.forEach(w => w.sel.clear()); original = {}; cargaOk = false;
   if (!archivoDispo) { estadoDispo = 'No se puede cargar tu disponibilidad anterior (falta el parámetro LINKDISPO en PARAM). Márcala de nuevo.'; actualizar(); return; }
   estadoDispo = 'Cargando tu disponibilidad…'; actualizar();
   try {
@@ -294,23 +294,27 @@ async function cargarDisponibilidad(j) {
       mias.forEach(k => { const [d, h] = k.split('|'); if (fechas.has(d) && !agenda.dias.some(z => w.fechas[z.cod] === d && z.horas.includes(h))) sinHorario++; });
       if (n) original[w.fechas.L] = true; marcadas += n;
     });
+    cargaOk = true;   // la disponibilidad guardada se leyó bien: el mensaje puede incluir todas las semanas
     estadoDispo = marcadas ? `Tu disponibilidad guardada está cargada (${marcadas === 1 ? '1 hora' : marcadas + ' horas'}). Puedes modificarla.` : 'No tenías disponibilidad guardada para estas semanas.';
     if (sinHorario) estadoDispo += sinHorario === 1 ? ' 1 hora guardada ya no está en el horario y se perderá si envías.' : ` ${sinHorario} horas guardadas ya no están en el horario y se perderán si envías.`;
   } catch (e) { if (mi !== seqCarga) return; estadoDispo = 'No se pudo cargar tu disponibilidad anterior (' + ((e && e.message) || 'error desconocido') + '). Puedes marcarla de nuevo.'; }
   actualizar();
 }
 
+// El mensaje lista TODAS las fechas (lunes a domingo) de cada semana incluida, con o sin horas, para que no haya dudas.
+// Si se pudo cargar lo guardado, van las 5 semanas. Si no, solo las semanas con horas marcadas o que tenían datos (el resto no se toca).
 function mensaje() {
-  const lineas = [];
+  const lineas = []; let conHoras = 0;
   if (agenda.estado === 'ok') semanas.forEach(w => {
-    const antes = lineas.length;
-    agenda.dias.forEach(d => {
-      const hs = d.horas.filter(x => w.sel.has(d.cod + '|' + x));
-      if (hs.length) lineas.push(w.fechas[d.cod] + ' ' + hs.map(x => x.replace(':', '')).join(' '));
+    if (!(cargaOk || w.sel.size || original[w.fechas.L])) return;
+    Object.keys(OFF).forEach(c => {
+      const d = agenda.dias.find(x => x.cod === c);
+      const hs = d ? d.horas.filter(x => w.sel.has(c + '|' + x)) : [];
+      conHoras += hs.length;
+      lineas.push(w.fechas[c] + (hs.length ? ' ' + hs.map(x => x.replace(':', '')).join(' ') : ''));
     });
-    if (lineas.length === antes && original[w.fechas.L]) lineas.push(w.fechas.L);   // semana que tenía horas y se deja vacía: solo la fecha del lunes
   });
-  return { jugador: jugadorSel, lineas, texto: ['!!D#-' + torneo, 'Jugador: ' + (jugadorSel ? jugadorSel.id : '?'), ...lineas].join('\n') };
+  return { jugador: jugadorSel, lineas, conHoras, hayGuardado: Object.keys(original).length > 0, texto: ['!!D#-' + torneo, 'Jugador: ' + (jugadorSel ? jugadorSel.id : '?'), ...lineas].join('\n') };
 }
 
 function render(cont) {
@@ -394,13 +398,13 @@ function actualizar() {
   const cont = $('contenido');
   cont.innerHTML = '';
   render(cont);
-  const m = mensaje(), listo = m.jugador && m.lineas.length;
+  const m = mensaje(), listo = m.jugador && (m.conHoras || m.hayGuardado);
   $('msg').textContent = m.texto;
   $('wa').disabled = !listo;
   $('copiar').disabled = !listo;
   $('destino').textContent = telefono ? 'El mensaje se enviará al número terminado en ' + telefono.slice(-3) + '.' : 'Elegirás el chat al enviar.';
   $('aviso').textContent = !m.jugador ? 'Busca tu teléfono y elige tu nombre para poder enviar.'
-    : !m.lineas.length ? 'Marca las horas en que puedes jugar.' : '';
+    : !(m.conHoras || m.hayGuardado) ? 'Marca las horas en que puedes jugar.' : '';
   $('estadoDispo').textContent = jugadorSel ? estadoDispo : '';
   const vacias = semanas.filter(w => original[w.fechas.L] && !w.sel.size).map(w => w.rango);
   if (jugadorSel && vacias.length && !$('aviso').textContent) $('aviso').textContent = 'Se vaciarán las semanas: ' + vacias.join(', ') + '.';
@@ -408,7 +412,7 @@ function actualizar() {
 
 $('tel').addEventListener('input', actualizar);
 $('cambiar').onclick = () => {
-  jugadorSel = null; semanas.forEach(w => w.sel.clear()); original = {}; estadoDispo = ''; seqCarga++;
+  jugadorSel = null; semanas.forEach(w => w.sel.clear()); original = {}; cargaOk = false; estadoDispo = ''; seqCarga++;
   try { localStorage.removeItem('liga_jugador_' + torneo); } catch (e) {}
   $('tel').value = '';
   actualizar();
