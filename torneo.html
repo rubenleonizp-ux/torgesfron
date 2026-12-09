@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HfXAul7MY/MIlUXibDCVQtWEhHz61gZKjT0RRYurB8I='; style-src 'sha256-ruzFcGuQ77S3LuZ+Au9QZAuskGWLuaYXvTxUUIs1Qhg='; connect-src https://docs.google.com https://*.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yAD7iSVjL0sIFM+iG7Wu/EFDsDKAsDX32BG69jWxZK0='; style-src 'sha256-hz17gq41lgWXtYoVqestr1swoziLaeaOL+uoeziGCL4='; connect-src https://docs.google.com https://*.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torneo</title>
@@ -66,6 +66,7 @@ h2.sec{margin:18px 4px 8px;font-size:1.1rem;font-weight:800}
 .partido .res{font-weight:800}
 .etq.btn{border:0;cursor:pointer;color:var(--tx);font:inherit;font-size:.8rem;font-weight:700;min-height:40px;padding:0 12px;margin:0;white-space:nowrap}
 .etq.btn:hover{background:var(--brd)}
+.etq.prov{background:#f5c400;color:#3a2f00;letter-spacing:.02em}
 .etq{display:inline-block;background:var(--chip);border-radius:6px;padding:0 6px;font-size:.78rem;font-weight:700;margin-right:6px}
 .tw{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:.92rem}
@@ -201,15 +202,18 @@ const limpioEq = s => String(s || '').replace(/\s+/g, ' ').trim();
 const mensajeResultado = p => '!!R-' + torneo + '\n' + limpioEq(p.local) + ' - \n' + limpioEq(p.visit) + ' - ';
 const jugado = p => String(p.estado).toUpperCase() === 'JUGADO' && resultado(p) !== '';
 const asignado = p => p.fecha && p.hora && !jugado(p);
+const provisional = p => String(p.estado).toUpperCase() === 'PROVISIONAL';
 function filaPartido(p, conDiv) {
   const f = el('div', 'partido');
   f.appendChild(el('div', 'h', p.hora));
   const c = el('div', 'eq');
   if (conDiv) c.appendChild(el('span', 'etq', nombreDiv(p.div)));
+  if (provisional(p)) { const pv = el('span', 'etq prov', 'PROVISIONAL'); pv.title = 'Fecha y hora provisionales: todavía pueden cambiar'; c.appendChild(pv); }
   c.appendChild(document.createTextNode(`${p.local} - ${p.visit}`));
   c.appendChild(el('div', 'meta', (p.pista ? 'pista ' + p.pista : '') + (jugado(p) ? (p.pista ? ' · ' : '') + 'jugado' : '')));
   f.appendChild(c);
   if (jugado(p)) { f.appendChild(el('span', 'etq marcador', resultado(p))); return f; }
+  if (provisional(p)) return f;   // hasta que no sea definitivo no se puede enviar resultado
   const bt = el('button', 'etq btn', 'Enviar Resultado'); bt.setAttribute('aria-label', `Enviar resultado de ${limpioEq(p.local)} contra ${limpioEq(p.visit)}`);
   bt.onclick = () => window.open('https://wa.me/' + telefono + '?text=' + encodeURIComponent(mensajeResultado(p)), '_blank', 'noopener');
   f.appendChild(bt);
